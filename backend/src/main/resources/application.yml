@@ -1,0 +1,31 @@
+server:
+  address: ${SERVER_ADDRESS:0.0.0.0}
+  port: ${SERVER_PORT:9131}
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
+spring:
+  application:
+    name: warehouse-manager
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/warehouse_manager_v2?connectionTimeZone=Asia/Shanghai&characterEncoding=UTF-8}
+    username: ${DB_USER:warehouse_app}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+app:
+  bootstrap-password: ${BOOTSTRAP_PASSWORD:}
+  upload-dir: ${UPLOAD_DIR:../.local/uploads}

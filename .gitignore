@@ -1,0 +1,16 @@
+old_ver/
+.runtime/
+.local/
+**/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+backend/target/
+backend/src/main/resources/static/
+**/.env
+**/.env.local
+**/application-local.yml
+**/__pycache__/
+*.log
+.idea/
+.vscode/
