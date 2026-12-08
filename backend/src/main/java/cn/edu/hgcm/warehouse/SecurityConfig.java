@@ -27,7 +27,7 @@ class SecurityConfig {
             Employee employee = employees.findById(login).or(() -> employees.findByPhone(login))
                     .orElseThrow(() -> new UsernameNotFoundException("账号或密码错误"));
             return User.withUsername(employee.id).password(employee.passwordHash)
-                    .roles(employee.role).disabled(!employee.enabled).build();
+                    .roles(employee.role).disabled(!employee.enabled || employee.deleted).build();
         };
     }
 

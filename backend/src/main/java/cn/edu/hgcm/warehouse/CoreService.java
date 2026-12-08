@@ -48,7 +48,7 @@ class CoreService {
     Employee current(boolean lock) {
         String id = SecurityContextHolder.getContext().getAuthentication().getName();
         Employee employee = (lock ? employees.lock(id) : employees.findById(id)).orElseThrow(Rules::forbidden);
-        if (!employee.enabled) throw forbidden();
+        if (!employee.enabled || employee.deleted) throw forbidden();
         return employee;
     }
 
@@ -79,6 +79,7 @@ class CoreService {
     public List<EmployeeView> employees() {
         Employee actor = requireManager();
         return employees.findAll(Sort.by("id")).stream()
+                .filter(e -> !e.deleted)
                 .filter(e -> "SUPER_ADMIN".equals(actor.role) || "USER".equals(e.role))
                 .map(this::employeeView).toList();
     }
@@ -93,6 +94,7 @@ class CoreService {
             if (input.password() == null) throw bad("新账号必须设置密码");
         } else {
             target = employees.lock(input.id()).orElseThrow(Rules::missing);
+            if (target.deleted) throw missing();
             if ("SUPER_ADMIN".equals(target.role)) throw forbidden();
             if (!"SUPER_ADMIN".equals(actor.role) && !"USER".equals(target.role)) throw forbidden();
         }
@@ -105,6 +107,16 @@ class CoreService {
         target.enabled = input.enabled();
         if (input.password() != null) target.passwordHash = hash(input.password());
         return employeeView(employees.save(target));
+    }
+
+    public void deleteEmployee(String id) {
+        Employee actor = requireManager();
+        Employee target = employees.lock(id).orElseThrow(Rules::missing);
+        if (actor.id.equals(id) || "LinXiudeng".equals(id) || "SUPER_ADMIN".equals(target.role)) throw forbidden();
+        if (!"SUPER_ADMIN".equals(actor.role) && !"USER".equals(target.role)) throw forbidden();
+        target.deleted = true;
+        target.enabled = false;
+        target.canOperate = false;
     }
 
     private void checkPhone(String phone, String id) {
@@ -128,8 +140,13 @@ class CoreService {
     }
 
     String hash(String password) {
-        if (password.length() < 10 || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) throw bad("密码至少 10 个字符，UTF-8 编码不超过 72 字节");
+        validatePassword(password);
         return encoder.encode(password);
+    }
+
+    void validatePassword(String password) {
+        if (password == null) throw bad("请设置初始密码");
+        if (password.length() < 10 || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) throw bad("密码至少 10 个字符，UTF-8 编码不超过 72 字节");
     }
 
     public Catalog catalog() {

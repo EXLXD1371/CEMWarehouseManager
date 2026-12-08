@@ -1,6 +1,7 @@
 old_ver/
 .runtime/
 .local/
+/warehouse_manager_v2_backup_*.sql
 **/node_modules/
 frontend/dist/
 frontend/test-results/

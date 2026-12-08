@@ -15,6 +15,7 @@ class Employee {
     @Column(length = 16, nullable = false) String role;
     boolean canOperate;
     boolean enabled = true;
+    @Column(nullable = false) boolean deleted;
     @Column(length = 100) String avatar;
 }
 

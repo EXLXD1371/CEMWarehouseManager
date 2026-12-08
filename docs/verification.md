@@ -146,3 +146,9 @@ Vite 提示 Element Plus 主包超过 500 kB（gzip 约 349 kB），构建成功
 | --- | --- | --- | --- |
 | Excel 分类编号提示 | [截图](screenshots/equipment-hints-desktop.png) | [截图](screenshots/equipment-hints-mobile.png) | [截图](screenshots/equipment-hints-landscape.png) |
 | 编辑仓库、分类和状态 | [截图](screenshots/equipment-edit-desktop.png) | [截图](screenshots/equipment-edit-mobile.png) | [截图](screenshots/equipment-edit-landscape.png) |
+
+## 2026-12-08 员工删除、Excel模板与批量导入
+
+新增员工逻辑删除、账号及旧会话访问限制、分级管理权限，以及五列员工 Excel 模板和整批事务导入。后端49项测试（含独立 MySQL）、员工管理18项浏览器测试、前端3项 Vitest及构建通过。全量格式检查仍有9个既有文件的问题，本次修改的员工组件格式和 ESLint 通过。
+
+详见[员工管理说明、迁移与回退、验证截图](employee-management.md)，可直接下载[员工Excel模板](templates/employee-template.xlsx)。本次未更新正式服务或正式数据库，局域网跨设备验收尚未执行。

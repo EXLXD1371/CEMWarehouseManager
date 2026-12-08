@@ -22,9 +22,11 @@ class ApiController {
     private final ExcelService excel;
     private final MovementService movements;
     private final AvatarService avatars;
+    private final EmployeeExcelService employeeExcel;
 
-    ApiController(CoreService core, ExcelService excel, MovementService movements, AvatarService avatars) {
+    ApiController(CoreService core, ExcelService excel, MovementService movements, AvatarService avatars, EmployeeExcelService employeeExcel) {
         this.core = core; this.excel = excel; this.movements = movements; this.avatars = avatars;
+        this.employeeExcel = employeeExcel;
     }
 
     @GetMapping("/auth/csrf") Map<String, String> csrf(CsrfToken token) { return Map.of("token", token.getToken(), "headerName", token.getHeaderName()); }
@@ -38,6 +40,17 @@ class ApiController {
         return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(avatars.read(name));
     }
     @GetMapping("/employees") List<EmployeeView> employees() { return core.employees(); }
+    @GetMapping("/employees/template") ResponseEntity<byte[]> employeeTemplate() throws IOException {
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=employee-template.xlsx")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(employeeExcel.template());
+    }
+    @PostMapping("/employees/import") Map<String, Integer> importEmployees(@RequestParam MultipartFile file,
+            @RequestParam String initialPassword) throws IOException {
+        return Map.of("inserted", employeeExcel.importEmployees(file, initialPassword));
+    }
+    @DeleteMapping("/employees/{id}") @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void deleteEmployee(@PathVariable String id) { core.deleteEmployee(id); }
     @PostMapping("/employees") EmployeeView addEmployee(@Valid @RequestBody EmployeeInput input) { return core.saveEmployee(input, true); }
     @PutMapping("/employees/{id}") EmployeeView editEmployee(@PathVariable String id, @Valid @RequestBody EmployeeInput input) {
         if (!id.equals(input.id())) throw Rules.bad("不能修改学号");

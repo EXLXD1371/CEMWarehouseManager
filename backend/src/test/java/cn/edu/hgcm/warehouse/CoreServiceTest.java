@@ -53,6 +53,50 @@ class CoreServiceTest {
         core.profile(new ProfileInput("新姓名", null));
         assertEquals("新姓名", actor.name); assertEquals("USER", actor.role); assertFalse(actor.canOperate);
     }
+    @Test void adminCanDeleteUserAndHistoryKeepsIdentity() {
+        actor.role = "ADMIN";
+        Employee target = new Employee(); target.id = "001234"; target.name = "原员工"; target.role = "USER";
+        target.canOperate = true;
+        when(employees.lock(target.id)).thenReturn(Optional.of(target));
+        when(employees.findById(target.id)).thenReturn(Optional.of(target));
+        when(employees.findAll(org.springframework.data.domain.Sort.by("id"))).thenReturn(List.of(target));
+        core.deleteEmployee(target.id);
+        core.deleteEmployee(target.id);
+        assertTrue(target.deleted); assertFalse(target.enabled); assertFalse(target.canOperate);
+        assertTrue(core.employees().isEmpty());
+        assertEquals("原员工（001234）", core.employeeLabel(target.id));
+        verify(employees, never()).delete(any());
+        verifyNoInteractions(orders, items);
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> core.saveEmployee(
+                new EmployeeInput(target.id, "改名", null, null, "USER", true, true), false)).getStatusCode().value());
+        when(employees.existsById(target.id)).thenReturn(true);
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> core.saveEmployee(
+                new EmployeeInput(target.id, "新员工", null, "test-password", "USER", false, true), true)).getStatusCode().value());
+    }
+    @Test void deletionRespectsRoleHierarchyAndProtectsSelfAndSuperAdmin() {
+        Employee target = new Employee(); target.id = "other"; target.role = "ADMIN";
+        when(employees.lock(target.id)).thenReturn(Optional.of(target));
+        actor.role = "USER";
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> core.deleteEmployee(target.id)).getStatusCode().value());
+        actor.role = "ADMIN";
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> core.deleteEmployee(target.id)).getStatusCode().value());
+        actor.role = "SUPER_ADMIN";
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> core.deleteEmployee(actor.id)).getStatusCode().value());
+        target.role = "SUPER_ADMIN";
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> core.deleteEmployee(target.id)).getStatusCode().value());
+        assertFalse(target.deleted);
+        target.role = "ADMIN";
+        core.deleteEmployee(target.id);
+        assertTrue(target.deleted);
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> core.deleteEmployee("missing")).getStatusCode().value());
+    }
+    @Test void deletedEmployeeCannotUseExistingSessionEvenIfEnabled() {
+        actor.deleted = true;
+        assertFalse(Rules.canOperate(actor));
+        assertEquals(403, assertThrows(ResponseStatusException.class, core::me).getStatusCode().value());
+        assertThrows(ResponseStatusException.class, core::requireOperator);
+        assertThrows(ResponseStatusException.class, () -> core.profile(new ProfileInput("新姓名", null)));
+    }
     @Test void cannotSaveEquipmentUnderDifferentCategoryPrefix() {
         Category category = new Category(); category.id = "0101";
         when(categories.findById("0101")).thenReturn(Optional.of(category));

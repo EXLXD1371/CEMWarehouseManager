@@ -27,7 +27,7 @@ public final class Rules {
     }
 
     static boolean canOperate(Employee employee) {
-        return employee.enabled && (manager(employee) || employee.canOperate);
+        return employee.enabled && !employee.deleted && (manager(employee) || employee.canOperate);
     }
 
     static ResponseStatusException bad(String message) {

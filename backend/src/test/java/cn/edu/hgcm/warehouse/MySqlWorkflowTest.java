@@ -22,6 +22,32 @@ class MySqlWorkflowTest {
     @Autowired Equipments equipment;
     @Autowired Employees employees;
     @Autowired MovementService movements;
+    @Autowired EmployeeExcelService employeeExcel;
+
+    @Test void employeeImportIsAtomicAndUsesRealAccountPermissions() throws Exception {
+        try {
+            auth("LinXiudeng");
+            String prefix = "import-" + UUID.randomUUID().toString().substring(0, 8);
+            var valid = EmployeeExcelServiceTest.file(
+                    new String[]{prefix + "1", "导入员工", prefix + "-phone1", "普通员工", "是"},
+                    new String[]{prefix + "2", "导入管理员", prefix + "-phone2", "管理员", "否"});
+            assertEquals(2, employeeExcel.importEmployees(valid, "test-import-password"));
+            assertTrue(employees.findById(prefix + "1").orElseThrow().canOperate);
+            assertTrue(employees.findById(prefix + "2").orElseThrow().canOperate);
+            var invalid = EmployeeExcelServiceTest.file(
+                    new String[]{prefix + "3", "不应保存", prefix + "-phone3", "普通员工", "否"},
+                    new String[]{prefix + "1", "重复账号", prefix + "-phone4", "普通员工", "否"});
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> employeeExcel.importEmployees(invalid, "test-import-password"));
+            assertFalse(employees.existsById(prefix + "3"));
+            auth(prefix + "2");
+            assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> employeeExcel.importEmployees(
+                    EmployeeExcelServiceTest.file(new String[]{prefix + "4", "越权管理员", prefix + "-phone4", "管理员", "否"}), "test-import-password"));
+            assertFalse(employees.existsById(prefix + "4"));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
 
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         String url = System.getenv("TEST_DB_URL");
@@ -33,6 +59,36 @@ class MySqlWorkflowTest {
     }
 
     private void auth(String id) { SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(id, "", List.of())); }
+    @Test void employeeDeletionPreservesLoansAndAllowsAnotherOperatorToReturn() {
+        try {
+            auth("LinXiudeng");
+            String id = "delete-" + UUID.randomUUID().toString().substring(0, 8);
+            String device = asset();
+            core.saveEmployee(new EmployeeInput(id, "待删除员工", null, "test-delete-password", "USER", true, true), true);
+            auth(id);
+            BorrowerInput person = new BorrowerInput("删除测试借用人", id, "test-phone", "个人借用");
+            var loan = core.createLoan(new LoanInput(person, LocalDateTime.now(), null, List.of(device), true));
+            auth("LinXiudeng");
+            core.deleteEmployee(id);
+            assertTrue(employees.findById(id).orElseThrow().deleted);
+            assertFalse(core.employees().stream().anyMatch(e -> e.id().equals(id)));
+            assertEquals("待删除员工（" + id + "）", core.loan(loan.id()).createdBy());
+            assertEquals("待删除员工（" + id + "）", core.loan(loan.id()).items().getFirst().checkedOutBy());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> core.saveEmployee(
+                    new EmployeeInput(id, "另一个人", null, "test-delete-password", "USER", true, true), true));
+            auth(id);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class, core::me);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> core.operate(loan.id(), new ItemSelection(List.of(loan.items().getFirst().id())), true));
+            auth("LinXiudeng");
+            assertEquals(1, core.operate(loan.id(), new ItemSelection(List.of(loan.items().getFirst().id())), true).returned());
+            var history = movements.history(id, "", "", null, null, 1, 20);
+            assertEquals(2, history.total());
+            assertTrue(history.items().stream().anyMatch(row -> row.operator().equals("待删除员工（" + id + "）")));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
     @Test void movementsReflectActualPartialHandoversAndAreManagerOnly() {
         auth("LinXiudeng");
         String first = asset(), second = asset();
