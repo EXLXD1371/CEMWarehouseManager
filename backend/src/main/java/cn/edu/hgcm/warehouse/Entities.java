@@ -60,6 +60,23 @@ class Borrower {
 }
 
 @Entity
+@Table(name = "task_plan")
+class TaskPlan {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id;
+    @Column(length = 200) String title;
+    LocalDateTime startsAt;
+    @Column(length = 200) String location;
+    @Column(length = 80) String leader;
+    @Column(length = 32) String kinds;
+    int assetCount;
+    boolean completed;
+    @Column(columnDefinition = "LONGTEXT") String details;
+    LocalDateTime createdAt;
+    @Column(length = 32) String createdBy;
+    @Version long revision;
+}
+
+@Entity
 @Table(name = "loan_order")
 class LoanOrder {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id;

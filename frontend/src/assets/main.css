@@ -773,9 +773,9 @@ p {
   }
   .sidebar nav a {
     white-space: nowrap;
-    padding: 10px 12px;
+    padding: 10px 7px;
     font-size: 12px;
-    gap: 7px;
+    gap: 5px;
   }
   .sidebar nav a > span {
     font-size: 15px;

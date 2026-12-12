@@ -10,6 +10,7 @@ const links = [
   { path: '/dashboard', label: '工作台', mark: '◫' },
   { path: '/equipment', label: '设备资产', mark: '▦' },
   { path: '/loans', label: '借出与归还', mark: '⇄' },
+  { path: '/tasks', label: '任务领用', mark: '☑' },
   { path: '/employees', label: '员工管理', mark: '♙', manager: true },
   { path: '/history', label: '借还流水', mark: '◷', manager: true },
 ]
@@ -30,7 +31,10 @@ async function logout() {
       <div class="nav-label">工作空间</div>
       <nav aria-label="主导航">
         <template v-for="link in links" :key="link.path">
-          <RouterLink v-if="!link.manager || session.manager" :to="link.path"
+          <RouterLink
+            v-if="!link.manager || session.manager"
+            :to="link.path"
+            :class="{ 'router-link-active': route.path.startsWith(link.path + '/') }"
             ><span aria-hidden="true">{{ link.mark }}</span
             >{{ link.label }}</RouterLink
           >

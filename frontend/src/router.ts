@@ -11,6 +11,8 @@ export const router = createRouter({
     { path: '/equipment', component: () => import('./views/EquipmentView.vue') },
     { path: '/loans', component: () => import('./views/LoansView.vue') },
     { path: '/loans/:id', component: () => import('./views/LoanDetailView.vue') },
+    { path: '/tasks', component: () => import('./views/TasksView.vue') },
+    { path: '/tasks/:id(new|\\d+)', component: () => import('./views/TaskDetailView.vue') },
     {
       path: '/employees',
       component: () => import('./views/EmployeesView.vue'),

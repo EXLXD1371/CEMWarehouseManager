@@ -29,6 +29,7 @@ class ApiErrors {
 
 @Controller
 class SpaController {
-    @GetMapping({"/", "/login", "/dashboard", "/equipment", "/loans", "/loans/{id:[0-9]+}", "/employees", "/history", "/profile"})
+    @GetMapping({"/", "/login", "/dashboard", "/equipment", "/loans", "/loans/{id:[0-9]+}", "/employees", "/history", "/profile",
+            "/tasks", "/tasks/new", "/tasks/{id:[0-9]+}"})
     String index() { return "forward:/index.html"; }
 }

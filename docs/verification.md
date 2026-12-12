@@ -152,3 +152,15 @@ Vite 提示 Element Plus 主包超过 500 kB（gzip 约 349 kB），构建成功
 新增员工逻辑删除、账号及旧会话访问限制、分级管理权限，以及五列员工 Excel 模板和整批事务导入。后端49项测试（含独立 MySQL）、员工管理18项浏览器测试、前端3项 Vitest及构建通过。全量格式检查仍有9个既有文件的问题，本次修改的员工组件格式和 ESLint 通过。
 
 详见[员工管理说明、迁移与回退、验证截图](employee-management.md)，可直接下载[员工Excel模板](templates/employee-template.xlsx)。本次未更新正式服务或正式数据库，局域网跨设备验收尚未执行。
+
+## 2026-12-08 远程服务器员工功能更新
+
+用户在 CEM-730XD 拉取源码后，明确授权通过向日葵操作远程 PowerShell 执行备份、重建和重启。本次已完成远程正式更新，覆盖上节“未更新正式服务”的部署状态。
+
+- 远程目录为 `C:\Programs\Programming\Project\CEMWarehouseManager`，源码提交为 `6505d129cee637e1001bbb74f6ec164431b900da`。使用服务器项目专用 Node.js 24.23.0、Temurin JDK 21.0.13.1，未修改全局运行环境。
+- 停服务后备份旧 JAR、前端源码和正式数据库到 `.runtime/employee-upgrade-20261208-143010/`。`EmployeesView.vue` 的格式检查问题在源码备份后修正；未更改业务逻辑。
+- `scripts/build.ps1` 完整执行，前端 lint、3项 Vitest、类型检查和 Vite 构建通过；后端 `clean package` 返回 `BUILD SUCCESS`。后端共49项，41项通过，0失败、0错误，8项 MySQL 集成测试因服务器未配置独立测试库而跳过。Vite仍有主包体积提示。
+- 新版进程在9132启动，正式库 Flyway V6 `employee deletion` 成功。服务器本机登录页、CSRF接口和入口JS/CSS返回正常。
+- 更新前后完整SQL备份中，除员工表及Flyway版本表外的数据INSERT语句逐项一致；员工原有字段单独逐项一致。最终核对：设备273、员工4、分类43、仓库4、部门7、设备来源快照273、导入批次1；借用人、借用单、明细及旧流水均为0。
+- 初次数量汇总中的 PowerShell 单行输出解析问题已在最终复核中更正；原始结果保存在 `result-initial.json`，最终可信结果为同目录 `result.json`，并保留 `database-before.sql`、`database-after.sql`、`application-before.jar` 和 `update.log`。
+- 本次没有创建或删除业务账号，也没有写入演示借还数据。未执行重新登录后的实际员工增删/导入操作，未进行另一台局域网设备访问验收。

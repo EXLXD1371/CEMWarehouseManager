@@ -304,6 +304,12 @@ class CoreService {
         return loanView(order);
     }
 
+    String availableEquipmentName(String id) {
+        Equipment equipment = equipments.lock(id).orElseThrow(() -> bad("设备不存在：" + id));
+        ensureAvailable(equipment);
+        return equipment.name;
+    }
+
     private void ensureAvailable(Equipment equipment) {
         if (equipment.deleted || equipment.archived || !"AVAILABLE".equals(equipment.state)
                 || items.existsByEquipmentIdAndCheckedOutAtIsNotNullAndReturnedAtIsNull(equipment.id)) {

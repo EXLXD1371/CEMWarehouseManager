@@ -2,6 +2,10 @@ package cn.edu.hgcm.warehouse;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static cn.edu.hgcm.warehouse.Dto.*;
+import static cn.edu.hgcm.warehouse.TaskService.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.*;
@@ -16,6 +20,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 /** Runs only against an explicitly configured dedicated MySQL database ending in _test. */
 @SpringBootTest
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @EnabledIfEnvironmentVariable(named = "TEST_DB_URL", matches = ".+")
 class MySqlWorkflowTest {
     @Autowired CoreService core;
@@ -23,6 +28,101 @@ class MySqlWorkflowTest {
     @Autowired Employees employees;
     @Autowired MovementService movements;
     @Autowired EmployeeExcelService employeeExcel;
+    @Autowired TaskService tasks;
+    @Autowired LoanItems loanItems;
+    @Autowired org.springframework.test.web.servlet.MockMvc mvc;
+
+    @Test void taskHttpContractIncludesPersistedCompletionAndChecksPermissions() throws Exception {
+        String title = "直播-" + UUID.randomUUID();
+        String request = """
+                {"activity":{"title":"%s","startsAt":"2026-12-20T10:00","location":"礼堂","level":"市级",
+                 "leader":{"name":"小王","phone":"01234"},"participants":[],
+                 "groups":[{"kind":"直播","deadline":null,"live":{"roaming":1,"fixed":2,"special":""},"positions":[]}]},
+                 "assets":[]}
+                """.formatted(title);
+        mvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/tasks").with(user("LinXiudeng")).contentType("application/json").content(request))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/tasks").with(user("LinXiudeng")).with(csrf()).contentType("application/json")
+                .content(request.replace("市级", "非法"))).andExpect(status().isBadRequest());
+        var response = mvc.perform(post("/api/tasks").with(user("LinXiudeng")).with(csrf())
+                .contentType("application/json").content(request)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.completed").value(false)).andExpect(jsonPath("$.revision").value(0))
+                .andReturn().getResponse();
+        long id = new tools.jackson.databind.json.JsonMapper().readTree(response.getContentAsByteArray()).get("id").asLong();
+        mvc.perform(put("/api/tasks/" + id + "/completion").with(user("LinXiudeng")).with(csrf())
+                .contentType("application/json").content("{\"revision\":0,\"completed\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(get("/api/tasks").param("query", title).with(user("LinXiudeng")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].completed").value(true))
+                .andExpect(jsonPath("$.items[0].leader").value("小王"))
+                .andExpect(jsonPath("$.items[0].revision").value(1));
+        mvc.perform(get("/api/tasks/" + id + "/export?includeAssets=false&revision=1").with(user("LinXiudeng")))
+                .andExpect(status().isOk()).andExpect(header().exists("Content-Disposition"));
+    }
+
+    @Test void taskEntriesKeepDistinctSnapshotsAndDoNotCheckOutEquipment() throws Exception {
+        try {
+            auth("LinXiudeng");
+            String code = asset(), second = asset();
+            String title = "活动-" + UUID.randomUUID();
+            Position position = new Position("主机位", "全景", List.of(code), "SD", "小李");
+            Activity activity = new Activity(title, "院级", LocalDateTime.now().withNano(0), "礼堂",
+                    new Person("负责人", "001234"), List.of(new Person("小李", "001235")),
+                    List.of(new Group("图片", "当天", null, List.of(position)),
+                            new Group("视频", "次日", null, List.of()),
+                            new Group("直播", null, new Live(1, 2, "航拍"), List.of(position))));
+            Input input = new Input(null, activity, List.of(new Selection(code, "备用电池"), new Selection(second, null)));
+            var first = tasks.save(null, input);
+            var next = tasks.save(null, input);
+            assertNotEquals(first.id(), next.id());
+            assertEquals(first, tasks.get(first.id()));
+            var list = tasks.list(title, 1);
+            assertEquals(2, list.total());
+            assertEquals(next.id(), list.items().getFirst().getId());
+            assertFalse(list.items().getFirst().getCompleted());
+            var done = tasks.complete(first.id(), new Completion(first.revision(), true));
+            assertTrue(tasks.get(first.id()).completed());
+            assertTrue(tasks.list(title, 1).items().getLast().getCompleted());
+            assertFalse(tasks.get(next.id()).completed());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> tasks.complete(first.id(), new Completion(first.revision(), false)));
+            assertEquals(1, core.equipment(code, "", "AVAILABLE", 1, 20).total());
+            assertTrue(loanItems.findByEquipmentIdOrderByIdDesc(code).isEmpty());
+            for (boolean include : List.of(true, false)) {
+                byte[] bytes = TaskWorkbook.export(first, include);
+                try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes))) {
+                    var sheet = book.getSheetAt(0);
+                    assertEquals(org.apache.poi.ss.usermodel.PrintSetup.A4_PAPERSIZE, sheet.getPrintSetup().getPaperSize());
+                    assertEquals(include, sheet.getRow(sheet.getLastRowNum()).getCell(0).toString().equals(second));
+                    assertTrue(sheet.getRow(0).getCell(0).toString().contains(title));
+                }
+            }
+            core.deleteEquipment(code);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> tasks.save(null, input));
+            var edit = new Input(done.revision(), activity, List.of(new Selection(code, "调整备注")));
+            var revised = tasks.save(first.id(), edit);
+            assertTrue(revised.completed());
+            assertEquals("自动测试设备", revised.details().assets().getFirst().name());
+            assertEquals(next, tasks.get(next.id()));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> tasks.save(first.id(), edit));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> tasks.save(null, new Input(null, activity, List.of(new Selection(second, "")))));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> tasks.save(null, new Input(null, activity, List.of(new Selection(code, ""), new Selection(code, "")))));
+            String user = "tasks-" + UUID.randomUUID().toString().substring(0, 8);
+            core.saveEmployee(new EmployeeInput(user, "普通员工", null, "test-task-password", "USER", false, true), true);
+            auth(user);
+            assertEquals(revised, tasks.get(first.id()));
+            assertEquals(403, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> tasks.complete(first.id(), new Completion(revised.revision(), false))).getStatusCode().value());
+            assertEquals(403, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> tasks.save(null, input)).getStatusCode().value());
+            assertEquals(2, tasks.list(title, 1).total());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
 
     @Test void employeeImportIsAtomicAndUsesRealAccountPermissions() throws Exception {
         try {

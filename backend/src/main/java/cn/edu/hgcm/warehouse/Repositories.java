@@ -22,6 +22,21 @@ interface Equipments extends JpaRepository<Equipment, String> {
     Optional<Equipment> lock(@Param("id") String id);
 }
 interface Departments extends JpaRepository<Department, String> {}
+interface TaskPlans extends JpaRepository<TaskPlan, Long> {
+    @Query("""
+            select t.id as id, t.title as title, t.startsAt as startsAt, t.leader as leader,
+                   t.completed as completed, t.revision as revision
+            from TaskPlan t
+            where locate(:q, t.title) > 0 or locate(:q, t.leader) > 0 or locate(:q, t.location) > 0
+            order by t.id desc
+            """)
+    org.springframework.data.domain.Page<TaskService.Summary> search(@Param("q") String query,
+            org.springframework.data.domain.Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from TaskPlan t where t.id = :id")
+    Optional<TaskPlan> lock(@Param("id") Long id);
+}
 interface Borrowers extends JpaRepository<Borrower, Long> {
     Optional<Borrower> findByStudentId(String studentId);
 }
