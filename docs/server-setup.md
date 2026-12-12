@@ -52,12 +52,22 @@ powershell -ExecutionPolicy Bypass -File scripts/start-production.ps1 -Backgroun
 powershell -ExecutionPolicy Bypass -File scripts/stop-production.ps1
 ```
 
-当前不配置开机自动启动。重启 Windows 后需要执行启动命令。回退部署时先停止此项目进程；
+首次安装脚本不配置开机自动启动。使用下方一键部署脚本注册启动任务后，重启 Windows 无需手工启动。回退部署时先停止此项目进程；
 保留新版库及配置以免丢失后续数据。若需取消局域网入口，管理员可删除本脚本创建的
 `CEMWarehouseManager-LAN-9132` 防火墙规则。不需要恢复旧 Java/Node，因为全局环境未修改。
 
 下载接口依据：[Adoptium 官方说明](https://adoptium.net/installation/ci-scripts/)、
 [Node.js 官方 SHA-256 清单](https://nodejs.org/download/release/latest-v24.x/SHASUMS256.txt)。
+
+## CEM-730XD 更新任务领用版并设置开机启动
+
+适用于已经完成首次安装的服务器。在服务器项目目录拉取包含 V7、V8 的代码后，右键 [start-cem-tasks.cmd](../scripts/start-cem-tasks.cmd)，选择“以管理员身份运行”。也可通过向日葵单独传这一个文件到服务器桌面运行。脚本只接受 CEM-730XD，读取本机项目已有配置，不需要输入网站密码。
+
+- 脚本从服务器当前 Git 提交导出副本构建，不包含未提交的改动。构建通过后注册计划任务，备份原 JAR，停止此项目原进程，备份业务库并替换 JAR。构建与备份在项目的 `.runtime\task-upgrade-时间戳\` 目录。请妥善保管其中的数据库备份。
+- 计划任务 `CEMWarehouseManager-9132` 使用 SYSTEM 身份，在系统启动约 20 秒后运行。它等待 MySQL80 和本机数据库就绪，启动已部署的 JAR，检查接口，并随服务保持运行。开机不拉取代码、不重新构建、不需要登录桌面。请限制项目目录、脚本、JDK 和 JAR 的写入权限，仅允许可信管理员维护。
+- 首次部署会立即触发该任务。看到 `AUTO-START OK` 表示注册已核对，最后绿色 `PASS: CEM-730XD` 表示当前服务及 V7、V8 验证通过。可在服务器访问 [任务领用](http://127.0.0.1:9132/tasks)。已验证版本再次运行会复用原包。该检查不包含实际重启和跨设备访问。
+- 启动日志位于 `.runtime\cem-startup\boot.log` 和 `.runtime\production.out.log`。如果新版本启动后失败，请先核查迁移状态，再决定如何恢复，勿直接覆盖业务库。
+- 关闭开机启动可在 Windows 任务计划程序库中禁用该任务。需要立即停服时使用上述停止命令。再次运行一键部署脚本会重新启用任务。
 
 ## 验证范围
 
